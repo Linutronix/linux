@@ -1163,6 +1163,9 @@ static bool nbcon_kthread_should_wakeup(struct console *con, struct nbcon_contex
 	if (kthread_should_stop())
 		return true;
 
+	if (console_offload_blocked)
+		return false;
+
 	cookie = console_srcu_read_lock();
 
 	flags = console_srcu_read_flags(con);
@@ -1273,7 +1276,7 @@ void nbcon_kthreads_wake(void)
 	struct console *con;
 	int cookie;
 
-	if (!printk_kthreads_running)
+	if (!printk_kthreads_running || console_offload_blocked)
 		return;
 
 	cookie = console_srcu_read_lock();

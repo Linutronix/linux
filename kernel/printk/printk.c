@@ -2748,6 +2748,9 @@ EXPORT_SYMBOL_GPL(console_verbose);
 module_param_named(console_no_auto_verbose, printk_console_no_auto_verbose, bool, 0644);
 MODULE_PARM_DESC(console_no_auto_verbose, "Disable console loglevel raise to highest on oops/panic/etc");
 
+/* Avoid using irq_work and kthreads when suspending. */
+bool console_offload_blocked;
+
 /**
  * console_suspend_all - suspend the console subsystem
  *
@@ -2757,10 +2760,14 @@ void console_suspend_all(void)
 {
 	struct console *con;
 
+	if (console_suspend_enabled)
+		pr_info("Suspending console(s) (use no_console_suspend to debug)\n");
+
+	pr_flush(1000, true);
+	console_offload_blocked = true;
+
 	if (!console_suspend_enabled)
 		return;
-	pr_info("Suspending console(s) (use no_console_suspend to debug)\n");
-	pr_flush(1000, true);
 
 	console_list_lock();
 	for_each_console(con)
@@ -2780,6 +2787,8 @@ void console_resume_all(void)
 {
 	struct console_flush_type ft;
 	struct console *con;
+
+	console_offload_blocked = false;
 
 	if (!console_suspend_enabled)
 		return;
@@ -3587,6 +3596,9 @@ static bool legacy_kthread_should_wakeup(void)
 
 	if (kthread_should_stop())
 		return true;
+
+	if (console_offload_blocked)
+		return false;
 
 	printk_get_console_flush_type(&ft);
 
@@ -4468,7 +4480,7 @@ static bool __pr_flush(struct console *con, int timeout_ms, bool reset_on_progre
 		console_unlock();
 
 		/* Note: @diff is 0 if there are no usable consoles. */
-		if (diff == 0 || remaining_jiffies == 0)
+		if (diff == 0 || remaining_jiffies == 0 || console_offload_blocked)
 			break;
 
 		/* msleep(1) might sleep much longer. Check time by jiffies. */
@@ -4535,7 +4547,7 @@ static DEFINE_PER_CPU(struct irq_work, wake_up_klogd_work) =
 
 static void __wake_up_klogd(int val)
 {
-	if (!printk_percpu_data_ready())
+	if (!printk_percpu_data_ready() || console_offload_blocked)
 		return;
 
 	preempt_disable();

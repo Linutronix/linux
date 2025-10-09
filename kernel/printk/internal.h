@@ -153,12 +153,16 @@ static inline bool console_is_usable(struct console *con, short flags, bool use_
 	return true;
 }
 
+extern bool console_offload_blocked;
+
 /**
  * nbcon_kthread_wake - Wake up a console printing thread
  * @con:	Console to operate on
  */
 static inline void nbcon_kthread_wake(struct console *con)
 {
+	if (console_offload_blocked)
+		return;
 	/*
 	 * Guarantee any new records can be seen by tasks preparing to wait
 	 * before this context checks if the rcuwait is empty.
@@ -241,7 +245,7 @@ static inline void printk_get_console_flush_type(struct console_flush_type *ft)
 	switch (nbcon_get_default_prio()) {
 	case NBCON_PRIO_NORMAL:
 		if (have_nbcon_console && !have_boot_console) {
-			if (printk_kthreads_running)
+			if (printk_kthreads_running && !console_offload_blocked)
 				ft->nbcon_offload = true;
 			else
 				ft->nbcon_atomic = true;
@@ -251,7 +255,7 @@ static inline void printk_get_console_flush_type(struct console_flush_type *ft)
 		if (have_legacy_console || have_boot_console) {
 			if (!is_printk_legacy_deferred())
 				ft->legacy_direct = true;
-			else
+			else if (!console_offload_blocked)
 				ft->legacy_offload = true;
 		}
 		break;
@@ -264,7 +268,7 @@ static inline void printk_get_console_flush_type(struct console_flush_type *ft)
 		if (have_legacy_console || have_boot_console) {
 			if (!is_printk_legacy_deferred())
 				ft->legacy_direct = true;
-			else
+			else if (!console_offload_blocked)
 				ft->legacy_offload = true;
 		}
 		break;
