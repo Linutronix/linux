@@ -2748,6 +2748,8 @@ EXPORT_SYMBOL_GPL(console_verbose);
 module_param_named(console_no_auto_verbose, printk_console_no_auto_verbose, bool, 0644);
 MODULE_PARM_DESC(console_no_auto_verbose, "Disable console loglevel raise to highest on oops/panic/etc");
 
+bool console_all_suspended;
+
 /**
  * console_suspend_all - suspend the console subsystem
  *
@@ -2757,8 +2759,11 @@ void console_suspend_all(void)
 {
 	struct console *con;
 
-	if (!console_suspend_enabled)
+	console_all_suspended = true;
+	if (!console_suspend_enabled) {
+		pr_flush(1000, true);
 		return;
+	}
 	pr_info("Suspending console(s) (use no_console_suspend to debug)\n");
 	pr_flush(1000, true);
 
@@ -2781,6 +2786,7 @@ void console_resume_all(void)
 	struct console_flush_type ft;
 	struct console *con;
 
+	console_all_suspended = false;
 	if (!console_suspend_enabled)
 		return;
 
@@ -4553,7 +4559,8 @@ static void __wake_up_klogd(int val)
 	if (wq_has_sleeper(&log_wait) || /* LMM(__wake_up_klogd:A) */
 	    (val & PRINTK_PENDING_OUTPUT)) {
 		this_cpu_or(printk_pending, val);
-		irq_work_queue(this_cpu_ptr(&wake_up_klogd_work));
+		if (!console_all_suspended)
+			irq_work_queue(this_cpu_ptr(&wake_up_klogd_work));
 	}
 	preempt_enable();
 }

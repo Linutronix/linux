@@ -403,6 +403,8 @@ void __weak arch_suspend_enable_irqs(void)
 	local_irq_enable();
 }
 
+void nbcon_atomic_flush_pending(void);
+
 /**
  * suspend_enter - Make the system enter the given sleep state.
  * @state: System sleep state to enter.
@@ -452,6 +454,8 @@ static int suspend_enter(suspend_state_t state, bool *wakeup)
 	BUG_ON(!irqs_disabled());
 
 	system_state = SYSTEM_SUSPEND;
+
+	nbcon_atomic_flush_pending();
 
 	error = syscore_suspend();
 	if (!error) {

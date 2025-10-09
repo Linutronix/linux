@@ -1042,6 +1042,11 @@ static bool nbcon_emit_next_record(struct nbcon_write_context *wctxt, bool use_a
 	nbcon_write_context_set_buf(wctxt, &pmsg.pbufs->outbuf[0], pmsg.outbuf_len);
 
 	if (use_atomic)
+		wctxt->outbuf[0] = 'A';
+	else
+		wctxt->outbuf[0] = 'T';
+
+	if (use_atomic)
 		con->write_atomic(con, wctxt);
 	else
 		con->write_thread(con, wctxt);
@@ -1265,6 +1270,8 @@ static inline bool rcuwait_has_sleeper(struct rcuwait *w)
 	return rcuwait_active(w);
 }
 
+extern bool console_all_suspended;
+
 /**
  * nbcon_kthreads_wake - Wake up printing threads using irq_work
  */
@@ -1286,7 +1293,7 @@ void nbcon_kthreads_wake(void)
 		 * actively waiting. If not waiting, the thread will
 		 * notice by itself that it has work to do.
 		 */
-		if (rcuwait_has_sleeper(&con->rcuwait))
+		if (rcuwait_has_sleeper(&con->rcuwait) && !console_all_suspended)
 			irq_work_queue(&con->irq_work);
 	}
 	console_srcu_read_unlock(cookie);
